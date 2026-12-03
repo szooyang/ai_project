@@ -7,8 +7,8 @@ from urllib.parse import unquote
 st.set_page_config(page_title="지하철 시간표 및 경로 찾기", layout="wide")
 
 # API 엔드포인트 설정
-SCHEDULE_URL = "https://apis.data.go.kr/B553766/schedule/getSchedule"
-ROUTE_URL = "https://apis.data.go.kr/B553766/path2/getPath"
+SCHEDULE_URL = "https://apis.data.go.kr/B553766/schedule"
+ROUTE_URL = "https://apis.data.go.kr/B553766/path2"
 
 WEEK_OPTIONS = {
     "평일": "평일",
