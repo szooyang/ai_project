@@ -4,7 +4,7 @@ from urllib.parse import unquote
 
 st.set_page_config(page_title="지하철 최단거리 찾기", layout="centered")
 
-ROUTE_URL = "https://apis.data.go.kr/B553766/path2/getSmtPath"
+ROUTE_URL = "https://apis.data.go.kr/B553766/path2/getSmtPath2"
 route_key = st.secrets.get("seoul_route", "")
 
 
