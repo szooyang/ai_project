@@ -95,6 +95,14 @@ subway_key = st.secrets.get("seoul_subway", "")
 route_key = st.secrets.get("seoul_route", "")
 
 
+def clean_station_name(name):
+    name = name.strip()
+    # '서울역'은 그대로 두고, 그 외 '~역'으로 끝나면 '역' 제거 (예: 강남역 -> 강남)
+    if name != "서울역" and name.endswith("역"):
+        return name[:-1]
+    return name
+
+
 def fetch_timetable(line_nm, station_nm, wknd_se, upbdnb_se, service_key):
     params = {
         "serviceKey": unquote(service_key),
@@ -103,7 +111,7 @@ def fetch_timetable(line_nm, station_nm, wknd_se, upbdnb_se, service_key):
         "dataType": "JSON",
         "tmprTmtblYn": "N",
         "lineNm": line_nm,
-        "stnNm": station_nm,
+        "stnNm": clean_station_name(station_nm),
         "wkndSe": wknd_se,
         "upbdnbSe": upbdnb_se,
     }
@@ -165,12 +173,10 @@ def route_request(origin, destination, route_dt, route_type, service_key):
     params = {
         "serviceKey": unquote(service_key),
         "dataType": "JSON",
-        "dptreStn": origin,
-        "arvlStn": destination,
+        "dptreStn": clean_station_name(origin),
+        "arvlStn": clean_station_name(destination),
         "searchDt": route_dt.strftime("%Y-%m-%d %H:%M:%S"),
         "searchType": route_type,
-        "schInclYn": "N",
-        "stationValueType": "name",
     }
     res = requests.get(ROUTE_URL, params=params, timeout=10)
     if not res.ok:
@@ -229,7 +235,6 @@ with tab1:
             list(LINE_STATIONS.keys()),
             key="timetable_line"
         )
-        # 선택한 호선에 맞는 역 목록을 선택박스로 제공 (타이핑 검색도 가능)
         station_list = LINE_STATIONS.get(selected_line, [])
         selected_station = st.selectbox(
             "역 선택",
@@ -239,7 +244,6 @@ with tab1:
 
     with col2:
         selected_week_label = st.selectbox("요일 구분", list(WEEK_OPTIONS.keys()), key="timetable_week")
-        # 2호선은 내선/외선을 우선 배치, 그 외 호선은 상행/하행 우선 배치
         dir_options = ["내선", "외선", "상행", "하행"] if selected_line == "2호선" else ["상행", "하행", "내선", "외선"]
         selected_direction = st.selectbox("상/하행 구분", dir_options, key="timetable_dir")
 
@@ -307,7 +311,7 @@ with tab2:
 
     c3, c4 = st.columns(2)
     with c3:
-        selected_date = st.date_input("출발 날짜", value=now.date(), key="route_date")
+        selected_date = st.date_input("출발 날짜", value=datetime(2025, 6, 5).date(), key="route_date")
     with c4:
         selected_time = st.time_input(
             "출발 시간",
