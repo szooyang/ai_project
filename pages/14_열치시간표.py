@@ -4,7 +4,7 @@ from urllib.parse import unquote
 
 st.set_page_config(page_title="지하철 최단거리 찾기", layout="centered")
 
-ROUTE_URL = "https://apis.data.go.kr/B553766/path2/getShtrmPath2"
+ROUTE_URL = "https://apis.data.go.kr/B553766/path2/getSmtPath"
 route_key = st.secrets.get("seoul_route", "")
 
 
@@ -23,7 +23,7 @@ def get_shortest_route(origin, destination, service_key):
         "arvlStn": clean_station_name(destination),
         "searchDt": "2025-06-05 13:00:00",
         "searchType": "distance",
-        "schInclYn": "N",
+        "schInclYn": "Y",
         "stationValueType": "name",
     }
     res = requests.get(ROUTE_URL, params=params, timeout=10)
@@ -62,21 +62,42 @@ if st.button("최단거리 조회", type="primary", use_container_width=True):
                     st.error(f"조회 실패: {header.get('resultMsg', '경로를 찾을 수 없습니다.')}")
                     st.json(data)
                 else:
-                    target = body["paths"][0] if isinstance(body.get("paths"), list) and body["paths"] else body
+                    total_dist = body.get("totalDstc", 0)
+                    total_sec = body.get("totalReqHr", 0)
+                    total_fee = body.get("totalCardCrg", 0)
+                    transfer_cnt = body.get("trsitNmtm", 0)
+                    transfer_stations = body.get("trfstnNms", [])
+                    paths = body.get("paths", [])
 
-                    st.success(f"**{clean_station_name(origin)}** → **{clean_station_name(destination)}** 최단거리 결과")
+                    if total_dist == 0 and not paths:
+                        st.warning("조회된 경로 데이터가 없습니다. 역 이름을 정확히 입력했는지 확인해 주세요. (예: 신도림, 서울역, 강남)")
+                    else:
+                        st.success(f"**{clean_station_name(origin)}** → **{clean_station_name(destination)}** 최단거리 결과")
 
-                    m1, m2, m3 = st.columns(3)
-                    total_dist = target.get("totalDstc") or target.get("totalDistance") or "-"
-                    total_time = target.get("totalreqHr") or target.get("totalTime") or "-"
-                    transfer_cnt = target.get("trsitNmtm") or target.get("transferCount") or "-"
+                        # 소요 시간 계산 (초 단위일 경우 분으로 변환)
+                        if isinstance(total_sec, (int, float)) and total_sec >= 60:
+                            mins, secs = divmod(int(total_sec), 60)
+                            time_text = f"{mins}분 {secs}초" if secs else f"{mins}분"
+                        else:
+                            time_text = f"{total_sec}분"
 
-                    m1.metric("총 거리", f"{total_dist}m" if str(total_dist).isdigit() else str(total_dist))
-                    m2.metric("소요 시간", f"{total_time}분" if str(total_time).isdigit() else str(total_time))
-                    m3.metric("환승 횟수", f"{transfer_cnt}회" if str(transfer_cnt).isdigit() else str(transfer_cnt))
+                        # 거리 계산 (m 단위 -> 1000m 이상이면 km 병기)
+                        if isinstance(total_dist, (int, float)) and total_dist >= 1000:
+                            dist_text = f"{total_dist / 1000:.1f}km ({total_dist:,}m)"
+                        else:
+                            dist_text = f"{total_dist}m"
+
+                        m1, m2, m3, m4 = st.columns(4)
+                        m1.metric("총 거리", dist_text)
+                        m2.metric("소요 시간", time_text)
+                        m3.metric("환승 횟수", f"{transfer_cnt}회")
+                        m4.metric("카드 요금", f"{total_fee:,}원" if isinstance(total_fee, (int, float)) else f"{total_fee}원")
+
+                        if transfer_stations:
+                            st.info(f"**환승역:** {' → '.join(transfer_stations)}")
 
                     with st.expander("상세 응답 데이터 보기"):
-                        st.json(target)
+                        st.json(body)
 
             except Exception as e:
                 st.error(f"오류가 발생했습니다: {e}")
