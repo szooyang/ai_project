@@ -21,11 +21,15 @@ def get_shortest_route(origin, destination, service_key):
         "dataType": "JSON",
         "dptreStn": clean_station_name(origin),
         "arvlStn": clean_station_name(destination),
-        "searchDt": "2025-06-05 13:00:00",  # API 데이터 유효 기준일 고정
-        "searchType": "distance",           # 최단거리
+        "searchDt": "2025-06-05 13:00:00",
+        "searchType": "distance",
+        "schInclYn": "N",
+        "stationValueType": "name",
     }
     res = requests.get(ROUTE_URL, params=params, timeout=10)
-    res.raise_for_status()
+    if not res.ok:
+        safe_text = res.text.replace(service_key, "***").replace(unquote(service_key), "***")
+        raise Exception(f"HTTP {res.status_code} 오류 | 서버 응답: {safe_text}")
     return res.json()
 
 
@@ -58,7 +62,6 @@ if st.button("최단거리 조회", type="primary", use_container_width=True):
                     st.error(f"조회 실패: {header.get('resultMsg', '경로를 찾을 수 없습니다.')}")
                     st.json(data)
                 else:
-                    # paths 리스트 형태일 경우 첫 번째 경로 추출
                     target = body["paths"][0] if isinstance(body.get("paths"), list) and body["paths"] else body
 
                     st.success(f"**{clean_station_name(origin)}** → **{clean_station_name(destination)}** 최단거리 결과")
