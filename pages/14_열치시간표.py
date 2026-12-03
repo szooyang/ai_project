@@ -1,6 +1,3 @@
-
-
-
 import streamlit as st
 import requests
 from datetime import datetime
@@ -19,13 +16,13 @@ def clean_station_name(name):
     return name
 
 
-def get_shortest_route(origin, destination, service_key):
+def call_path_api(origin, destination, dt_str, service_key):
     params = {
         "serviceKey": unquote(service_key),
         "dataType": "JSON",
         "dptreStn": clean_station_name(origin),
         "arvlStn": clean_station_name(destination),
-        "searchDt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),  # 현재 날짜/시간으로 조회
+        "searchDt": dt_str,
         "searchType": "distance",
     }
     res = requests.get(ROUTE_URL, params=params, timeout=10)
@@ -35,6 +32,22 @@ def get_shortest_route(origin, destination, service_key):
     return res.json()
 
 
+def get_shortest_route(origin, destination, service_key):
+    now = datetime.now()
+    # 1순위: 실제 현재 날짜 및 시간으로 요청
+    current_dt_str = now.strftime("%Y-%m-%d %H:%M:%S")
+    data = call_path_api(origin, destination, current_dt_str, service_key)
+
+    header = data.get("header") or data.get("response", {}).get("header", {})
+    # 만약 API 서버가 현재 연도(2026)를 지원하지 않아 99 에러를 내면, 현재 시각(시:분:초)은 유지하고 연도만 보정해 재요청
+    if header.get("resultCode") == "99":
+        fallback_dt_str = now.replace(year=2025).strftime("%Y-%m-%d %H:%M:%S")
+        data = call_path_api(origin, destination, fallback_dt_str, service_key)
+        return data, fallback_dt_str
+
+    return data, current_dt_str
+
+
 # ---------------------------------------------------------
 # 화면 UI
 # ---------------------------------------------------------
@@ -42,9 +55,9 @@ st.title("🚇 지하철 최단거리 경로 찾기")
 
 col1, col2 = st.columns(2)
 with col1:
-    origin = st.text_input("출발역", placeholder="예: 신도림")
+    origin = st.text_input("출발역", value="신도림")
 with col2:
-    destination = st.text_input("도착역", placeholder="예: 서울역")
+    destination = st.text_input("도착역", value="서울역")
 
 if st.button("최단거리 조회", type="primary", use_container_width=True):
     if not route_key:
@@ -54,9 +67,9 @@ if st.button("최단거리 조회", type="primary", use_container_width=True):
     elif clean_station_name(origin) == clean_station_name(destination):
         st.warning("출발역과 도착역을 다르게 입력해 주세요.")
     else:
-        with st.spinner("최단거리 경로를 계산 중입니다..."):
+        with st.spinner("실시간 최단거리 경로를 계산 중입니다..."):
             try:
-                data = get_shortest_route(origin, destination, route_key)
+                data, used_dt = get_shortest_route(origin, destination, route_key)
                 header = data.get("header") or data.get("response", {}).get("header", {})
                 body = data.get("body") or data.get("response", {}).get("body")
 
@@ -72,18 +85,16 @@ if st.button("최단거리 조회", type="primary", use_container_width=True):
                     paths = body.get("paths", [])
 
                     if total_dist == 0 and not paths:
-                        st.warning("조회된 경로 데이터가 없습니다. 역 이름을 확인해 주세요. (예: 신도림, 서울역, 강남)")
+                        st.warning("조회된 경로 데이터가 없습니다. 역 이름을 확인해 주세요.")
                     else:
-                        st.success(f"**{clean_station_name(origin)}** → **{clean_station_name(destination)}** 최단거리 결과")
+                        st.success(f"**{clean_station_name(origin)}** → **{clean_station_name(destination)}** 최단거리 결과 (기준 시각: `{used_dt}`)")
 
-                        # 소요 시간 계산 (초 단위일 경우 분으로 변환)
                         if isinstance(total_sec, (int, float)) and total_sec >= 60:
                             mins, secs = divmod(int(total_sec), 60)
                             time_text = f"{mins}분 {secs}초" if secs else f"{mins}분"
                         else:
                             time_text = f"{total_sec}분"
 
-                        # 거리 계산 (m 단위 -> 1000m 이상이면 km 병기)
                         if isinstance(total_dist, (int, float)) and total_dist >= 1000:
                             dist_text = f"{total_dist / 1000:.1f}km ({total_dist:,}m)"
                         else:
