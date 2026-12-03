@@ -1,5 +1,9 @@
+
+
+
 import streamlit as st
 import requests
+from datetime import datetime
 from urllib.parse import unquote
 
 st.set_page_config(page_title="지하철 최단거리 찾기", layout="centered")
@@ -21,10 +25,8 @@ def get_shortest_route(origin, destination, service_key):
         "dataType": "JSON",
         "dptreStn": clean_station_name(origin),
         "arvlStn": clean_station_name(destination),
-        "searchDt": "2025-06-05 13:00:00",
+        "searchDt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),  # 현재 날짜/시간으로 조회
         "searchType": "distance",
-        "schInclYn": "Y",
-        "stationValueType": "name",
     }
     res = requests.get(ROUTE_URL, params=params, timeout=10)
     if not res.ok:
@@ -70,7 +72,7 @@ if st.button("최단거리 조회", type="primary", use_container_width=True):
                     paths = body.get("paths", [])
 
                     if total_dist == 0 and not paths:
-                        st.warning("조회된 경로 데이터가 없습니다. 역 이름을 정확히 입력했는지 확인해 주세요. (예: 신도림, 서울역, 강남)")
+                        st.warning("조회된 경로 데이터가 없습니다. 역 이름을 확인해 주세요. (예: 신도림, 서울역, 강남)")
                     else:
                         st.success(f"**{clean_station_name(origin)}** → **{clean_station_name(destination)}** 최단거리 결과")
 
